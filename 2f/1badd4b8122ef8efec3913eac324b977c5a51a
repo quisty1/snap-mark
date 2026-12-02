@@ -1,0 +1,29 @@
+Sources/SnapMark/Capture.swift
+  s_d7b2404a90da00::t_72667f88ee3495 11-13,47-48,108-124,127,130-131,158,175-179,188-189,221,236-242,244-249,254,296,313,342-363,374
+  s_d7b2404a90da00::t_68bd0c3e609867 243,336-337
+  s_d7b2404a90da00::t_b3aa65e8e1078b 381-440
+Tests/NativeChecks/NativeChecks.swift
+  s_d7b2404a90da00::t_68bd0c3e609867 29,36,61-113
+  s_d7b2404a90da00::t_b3aa65e8e1078b 40
+Sources/SnapMark/AppDelegate.swift
+  s_d7b2404a90da00::t_b3aa65e8e1078b 39-42,123,125,141-154
+  s_d7b2404a90da00::t_7ba979a14e5043 155
+README.md
+  s_d7b2404a90da00::t_cad33a8ebe6199 24,49-50
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "2f1badd4b8122ef8efec3913eac324b977c5a51a",
+  "prompts": {},
+  "sessions": {
+    "s_d7b2404a90da00": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a237e1-15b7-7771-ad05-7f671b067001",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Брагин Ярослав <bragin.yaroslav@zoloto585.ru>"
+    }
+  }
+}

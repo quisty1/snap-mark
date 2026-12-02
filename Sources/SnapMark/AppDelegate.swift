@@ -143,6 +143,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         guard let editor else { return }
         do {
             let image = try editor.rendered()
+            editor.hideColorPicker()
             editor.window.orderOut(nil)
             if save(image) { closeEditor(); record(image); restoreFocus() }
             else { editor.show() }

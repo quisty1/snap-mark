@@ -83,6 +83,27 @@ actor PausedRecognition {
             autoreleasepool { var e: EditorController? = editor(); released = e; e?.close(); e = nil }
             try check(released == nil,"Editor retain cycle keeps original screenshot in memory")
         }
+        run("editor color palette opens above the canvas and applies the selected color") {
+            let e = editor()
+            let panel = NSColorPanel.shared
+            defer { e.close(); panel.orderOut(nil) }
+            e.show()
+            let annotation = Annotation(tool: .rectangle, points: [.zero, CGPoint(x: 50, y: 50)])
+            e.model.session.add(annotation)
+            e.model.select(annotation)
+
+            e.showColorPicker()
+            try check(panel.isVisible && panel.level >= e.window.level && panel.parent === e.window,
+                      "The color palette is hidden behind the editor")
+
+            panel.color = NSColor(srgbRed: 1, green: 0, blue: 0, alpha: 1)
+            let red = RGBA(red: 1, green: 0, blue: 0, alpha: 1)
+            try check(e.model.session.state.annotations.first?.color == red, "The palette did not recolor the selected annotation")
+            try check(e.model.annotation(at: .zero).color == red, "New annotations did not inherit the selected color")
+
+            e.close()
+            try check(!panel.isVisible, "The color palette remained visible after the editor closed")
+        }
         run("visible resize handle starts resize") {
             let e = editor(); defer { e.close() }
             let a = Annotation(tool: .rectangle,points: [CGPoint(x: 20,y: 20),CGPoint(x: 120,y: 120)])

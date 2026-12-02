@@ -2,12 +2,13 @@ import AppKit
 import SwiftUI
 import SnapMarkCore
 
-final class EditorController {
+final class EditorController: NSObject {
     let model: EditorModel
     let window: KeyPanel
     let toolbar: NSVisualEffectView
     let canvas: CanvasView
     let tips: ToolbarTips
+    private var colorPanel: NSColorPanel?
     var onCopy: (() -> Void)?
     var onSave: (() -> Void)?
     var onPin: (() -> Void)?
@@ -31,6 +32,7 @@ final class EditorController {
         toolbar.wantsLayer = true; toolbar.layer?.cornerRadius = 14; toolbar.layer?.masksToBounds = true
         toolbar.layer?.borderWidth = 0.5; toolbar.layer?.borderColor = NSColor.separatorColor.cgColor
         tips = ToolbarTips(toolbar: toolbar, window: window)
+        super.init()
         let host = NSHostingView(rootView: EditorToolbar(model: model,controller: self))
         host.frame = toolbar.bounds; host.autoresizingMask = [.width,.height]; toolbar.addSubview(host)
         let x = min(screen.frame.width-width-12,max(12,placement.midX-width/2))
@@ -52,9 +54,55 @@ final class EditorController {
         }
         window.makeFirstResponder(canvas)
     }
-    func close() { canvas.finishText(cancel: true); window.close() }
+    func close() { hideColorPicker(); canvas.finishText(cancel: true); window.close() }
     func selectTool(_ tool: Tool) { canvas.finishText(); model.selectedID = nil; model.tool = tool; model.changed(); window.makeKey(); window.makeFirstResponder(canvas) }
     func rendered() throws -> CGImage { canvas.finishText(); return try ImageRenderer.render(image: model.session.image,state: model.session.state) }
+
+    func showColorPicker() {
+        let panel = NSColorPanel.shared
+        colorPanel = panel
+        panel.showsAlpha = false
+        panel.isContinuous = true
+        updateColorPanel()
+        // The fullscreen editor covers panels at AppKit's default floating level.
+        panel.level = window.level
+        if panel.parent !== window {
+            window.addChildWindow(panel, ordered: .above)
+        }
+        if let screen = window.screen, panel.screen !== screen {
+            let visible = screen.visibleFrame
+            let toolbarFrame = window.convertToScreen(toolbar.convert(toolbar.bounds, to: nil))
+            let x = min(max(toolbarFrame.minX, visible.minX), max(visible.minX, visible.maxX - panel.frame.width))
+            let y = min(max(toolbarFrame.maxY, visible.minY), max(visible.minY, visible.maxY - panel.frame.height))
+            panel.setFrameOrigin(CGPoint(x: x, y: y))
+        }
+        panel.makeKeyAndOrderFront(nil)
+    }
+
+    func hideColorPicker() {
+        guard let panel = colorPanel else { return }
+        colorPanel = nil
+        panel.setTarget(nil)
+        panel.setAction(nil)
+        panel.orderOut(nil)
+        if panel.parent === window { window.removeChildWindow(panel) }
+        panel.level = .floating
+    }
+
+    func updateColorPanel() {
+        guard let panel = colorPanel else { return }
+        panel.setTarget(nil)
+        let color = NSColor(model.color)
+        if panel.color != color { panel.color = color }
+        panel.setAction(#selector(changeAnnotationColor(_:)))
+        panel.setTarget(self)
+    }
+
+    @objc private func changeAnnotationColor(_ panel: NSColorPanel) {
+        model.color = Color(nsColor: panel.color.withAlphaComponent(1))
+        model.applyStyle()
+    }
+
     func handle(_ event: NSEvent) -> Bool {
         if (window.firstResponder is NSTextView && canvas.textField != nil) { return false }
         if event.modifierFlags.contains(.command) {
@@ -95,8 +143,14 @@ struct EditorToolbar: View {
             }
             Divider().opacity(0.5)
             HStack(spacing: 10) {
-                ColorPicker(tr("Color", "Цвет"),selection: $model.color,supportsOpacity: false).labelsHidden().frame(width: 30)
-                    .toolbarTip(controller.tips, tr("Color", "Цвет"),detail: tr("Choose the color for annotations", "Выбрать цвет пометок"))
+                Button(action: controller.showColorPicker) {
+                    Capsule().fill(model.color)
+                        .overlay { Capsule().strokeBorder(.primary.opacity(0.3)) }
+                        .frame(width: 30, height: 16)
+                        .padding(.vertical, 5)
+                        .contentShape(Rectangle())
+                }.buttonStyle(.plain).accessibilityLabel(tr("Color", "Цвет"))
+                    .toolbarTip(controller.tips, tr("Color", "Цвет"), detail: tr("Choose the color for annotations", "Выбрать цвет пометок"))
                 if [.text,.step].contains(model.tool) || selectedTool == .text || selectedTool == .step {
                     Text("Aa").font(.system(size: 12)); Slider(value: $model.fontSize,in: 10...100).frame(width: 72).accessibilityLabel(tr("Text size", "Размер текста"))
                         .toolbarTip(controller.tips, tr("Text size", "Размер текста"))
@@ -124,7 +178,7 @@ struct EditorToolbar: View {
                     .toolbarTip(controller.tips, tr("Copy", "Копировать"),detail: tr("Copy the finished image and close the editor (⌘C)", "Скопировать готовый снимок и закрыть редактор (⌘C)"))
             }
         }.padding(12).frame(maxWidth: .infinity).tint(.blue)
-            .onChange(of: model.color) { model.applyStyle() }
+            .onChange(of: model.color) { controller.updateColorPanel() }
             .onChange(of: model.width) { model.applyStyle() }
             .onChange(of: model.fontSize) { model.applyStyle() }
             .onChange(of: model.strength) { model.applyStyle() }

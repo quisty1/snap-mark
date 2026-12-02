@@ -42,7 +42,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         if let editor { editor.show(); return false }
-        if let panel = capture.panels.first { panel.makeKeyAndOrderFront(nil); return false }
+        if !capture.panels.isEmpty { capture.refocus(); return false }
         if flag { return true }
         showWelcome(); return false
     }
@@ -80,7 +80,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func captureWindow() { requestCapture(windowMode: true) }
     @objc func captureDisplay() { requestCapture(fullDisplay: true) }
     func requestCapture(fullDisplay: Bool = false, windowMode: Bool = false) {
-        guard captureTask == nil, capture.panels.isEmpty else { return }
+        guard captureTask == nil else { return }
+        if !capture.panels.isEmpty { capture.refocus(); return }
         if let editor {
             editor.show()
             let alert = NSAlert(); alert.messageText = tr("A screenshot is being edited", "Снимок уже открыт")

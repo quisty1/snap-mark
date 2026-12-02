@@ -26,6 +26,52 @@ actor PausedRecognition {
             let config = CaptureCoordinator.imageConfiguration(pointSize: CGSize(width: 1920,height: 1243),pixelScale: 2)
             try check(config.width == 3840 && config.height == 2486,"Capture configuration downsampled the Retina display")
         }
+        run("capture selection can be adjusted before confirming at the top edge") {
+            let screen = NSScreen.main!, coordinator = CaptureCoordinator()
+            let snapshot = DisplaySnapshot(screen: screen, image: DemoImage.make())
+            let panel = ScreenOverlayPanel(screen: screen)
+            let view = CaptureView(snapshot: snapshot, coordinator: coordinator)
+            panel.contentView = view
+            coordinator.panels = [panel]
+            defer { coordinator.close() }
+
+            var captured: CGRect?
+            coordinator.onImage = { _, rect, _ in captured = rect }
+            @MainActor func mouse(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat, clicks: Int = 1) -> NSEvent {
+                NSEvent.mouseEvent(with: type, location: view.convert(CGPoint(x: x, y: y), to: nil),
+                    modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber, context: nil,
+                    eventNumber: 1, clickCount: clicks, pressure: 1)!
+            }
+            @MainActor func drag(from: CGPoint, to: CGPoint) {
+                view.mouseDown(with: mouse(.leftMouseDown, from.x, from.y))
+                view.mouseDragged(with: mouse(.leftMouseDragged, to.x, to.y))
+                view.mouseUp(with: mouse(.leftMouseUp, to.x, to.y))
+            }
+
+            drag(from: CGPoint(x: 100, y: 50), to: CGPoint(x: 300, y: 150))
+            try check(captured == nil, "Releasing the mouse confirmed the selection too soon")
+            drag(from: CGPoint(x: 200, y: 100), to: CGPoint(x: 225, y: -20))
+            try check(view.selection == CGRect(x: 125, y: 0, width: 200, height: 100),
+                      "Moving past the top edge did not preserve the selection size")
+            drag(from: CGPoint(x: 325, y: 100), to: CGPoint(x: 400, y: 140))
+            drag(from: CGPoint(x: 125, y: 70), to: CGPoint(x: 75, y: 80))
+            let expected = CGRect(x: 75, y: 0, width: 325, height: 140)
+            try check(view.selection == expected && captured == nil, "Resizing an edge or corner changed the wrong sides")
+            view.mouseDown(with: mouse(.leftMouseDown, 200, 60, clicks: 2))
+            try check(captured == expected && coordinator.panels.isEmpty, "Confirmation did not crop the adjusted area and close capture")
+        }
+        run("the capture editor can take keyboard focus without activating another Space") {
+            let screen = NSScreen.main!, image = DemoImage.make()
+            let snapshot = DisplaySnapshot(screen: screen, image: image)
+            let editor = EditorController(image: image, placement: CGRect(x: 40, y: 0, width: 300, height: 100),
+                                          screen: screen, background: snapshot)
+            defer { editor.close() }
+            editor.show()
+            try check(editor.window.styleMask.contains(.nonactivatingPanel) && !editor.window.hidesOnDeactivate,
+                      "The capture editor can hide or switch Spaces when the foreground app changes")
+            try check(editor.window.isKeyWindow && editor.window.firstResponder === editor.canvas,
+                      "The capture editor did not give the keyboard to the canvas")
+        }
         run("reopening app preserves the active editor") {
             let delegate = AppDelegate(), e = editor(); delegate.editor = e
             defer { delegate.closeEditor(); delegate.welcomeWindow?.close() }

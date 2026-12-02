@@ -15,10 +15,14 @@ final class EditorController {
     var onCancel: (() -> Void)?
     init(image: CGImage, placement: CGRect, screen: NSScreen, background: DisplaySnapshot?) {
         model = EditorModel(image: image)
-        window = KeyPanel(contentRect: screen.frame,styleMask: [.borderless],backing: .buffered,defer: false)
-        window.level = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue-1)
-        window.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary]
-        window.isOpaque = true; window.isReleasedWhenClosed = false
+        if background != nil {
+            window = ScreenOverlayPanel(screen: screen)
+        } else {
+            window = KeyPanel(contentRect: screen.frame,styleMask: [.borderless],backing: .buffered,defer: false)
+            window.level = NSWindow.Level(rawValue: NSWindow.Level.screenSaver.rawValue-1)
+            window.collectionBehavior = [.canJoinAllSpaces,.fullScreenAuxiliary]
+            window.isOpaque = true; window.isReleasedWhenClosed = false
+        }
         canvas = CanvasView(model: model,frame: CGRect(origin: .zero,size: screen.frame.size),placement: placement,background: background)
         window.contentView = canvas
         let width = min(740,screen.frame.width-24)
@@ -38,7 +42,16 @@ final class EditorController {
         canvas.saveRequested = { [weak self] in self?.onSave?() }
         canvas.action = { [weak self] in self?.handle($0) ?? false }
     }
-    func show() { NSApp.activate(ignoringOtherApps: true); window.makeKeyAndOrderFront(nil); window.makeFirstResponder(canvas) }
+    func show() {
+        if window.styleMask.contains(.nonactivatingPanel) {
+            window.orderFrontRegardless()
+            window.makeKey()
+        } else {
+            NSApp.activate(ignoringOtherApps: true)
+            window.makeKeyAndOrderFront(nil)
+        }
+        window.makeFirstResponder(canvas)
+    }
     func close() { canvas.finishText(cancel: true); window.close() }
     func selectTool(_ tool: Tool) { canvas.finishText(); model.selectedID = nil; model.tool = tool; model.changed(); window.makeKey(); window.makeFirstResponder(canvas) }
     func rendered() throws -> CGImage { canvas.finishText(); return try ImageRenderer.render(image: model.session.image,state: model.session.state) }

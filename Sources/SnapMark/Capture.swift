@@ -8,6 +8,9 @@ struct DisplaySnapshot {
     let screen: NSScreen
     let image: CGImage
 }
+
+enum CaptureExport { case copy, save }
+
 class KeyPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     override var canBecomeMain: Bool { true }
@@ -41,7 +44,8 @@ final class CaptureCoordinator {
     var windows: [SCWindow] = []
     var windowMode = false
     var fullDisplay = false
-    var onImage: ((CGImage, CGRect, DisplaySnapshot) -> Void)?
+    var onImage: ((CGImage, CGRect, DisplaySnapshot, Tool?) -> Void)?
+    var onExport: ((CGImage, CaptureExport) -> Bool)?
     var onCancel: (() -> Void)?
     var onError: ((Error) -> Void)?
     var selectionTask: Task<Void,Never>?
@@ -101,14 +105,30 @@ final class CaptureCoordinator {
     }
     func cancel() { selectionTask?.cancel(); close(); onCancel?() }
     func close() { panels.forEach { $0.close() }; panels.removeAll(); snapshots.removeAll(); windows.removeAll() }
-    func chosen(_ rect: CGRect, snapshot: DisplaySnapshot) {
+    func chosen(_ rect: CGRect, snapshot: DisplaySnapshot, tool: Tool? = nil) {
+        guard let (image, placement) = crop(rect, snapshot: snapshot) else { return }
+        close()
+        onImage?(image, placement, snapshot, tool)
+    }
+
+    func export(_ action: CaptureExport, rect: CGRect, snapshot: DisplaySnapshot) {
+        guard !capturing, let onExport, let (image, _) = crop(rect, snapshot: snapshot) else { return }
+        capturing = true
+        panels.forEach { $0.orderOut(nil) }
+        let completed = onExport(image, action)
+        capturing = false
+        if completed { close() }
+        else { showPanels() }
+    }
+
+    private func crop(_ rect: CGRect, snapshot: DisplaySnapshot) -> (CGImage, CGRect)? {
         let full = CGRect(origin: .zero,size: snapshot.screen.frame.size)
         let local = rect.intersection(full)
-        guard local.width >= minimumSelectionSize, local.height >= minimumSelectionSize else { return }
+        guard local.width >= minimumSelectionSize, local.height >= minimumSelectionSize else { return nil }
         let global = CGRect(x: snapshot.screen.frame.minX+local.minX,y: snapshot.screen.frame.maxY-local.maxY,width: local.width,height: local.height)
         let pixels = Geometry.pixelRect(screenRect: global,displayFrame: snapshot.screen.frame,pixelSize: CGSize(width: snapshot.image.width,height: snapshot.image.height))
-        guard let image = snapshot.image.cropping(to: pixels) else { return }
-        close(); onImage?(image,local,snapshot)
+        guard let image = snapshot.image.cropping(to: pixels) else { return nil }
+        return (image, local)
     }
     func window(at point: CGPoint, snapshot: DisplaySnapshot) -> SCWindow? {
         guard let main = NSScreen.screens.first else { return nil }
@@ -135,7 +155,7 @@ final class CaptureCoordinator {
                 let factor = min(1,min((snapshot.screen.frame.width-80)/selected.frame.width,(snapshot.screen.frame.height-200)/selected.frame.height))
                 let size = CGSize(width: selected.frame.width*factor,height: selected.frame.height*factor)
                 let placement = CGRect(x: (snapshot.screen.frame.width-size.width)/2,y: (snapshot.screen.frame.height-size.height)/2,width: size.width,height: size.height)
-                close(); onImage?(image,placement,snapshot)
+                close(); onImage?(image,placement,snapshot,nil)
             } catch is CancellationError { close() }
             catch { close(); onError?(error) }
         }
@@ -152,6 +172,11 @@ final class CaptureView: NSView {
     let snapshot: DisplaySnapshot
     unowned let coordinator: CaptureCoordinator
     private let background: NSImage
+    private lazy var actions = CaptureActions(
+        copy: { [weak self] in self?.export(.copy) },
+        save: { [weak self] in self?.export(.save) },
+        edit: { [weak self] tool in self?.editSelection(with: tool) }
+    )
     private var drag: (origin: CGPoint, action: DragAction)?
     private(set) var selection: CGRect?
     override var isFlipped: Bool { true }
@@ -160,6 +185,8 @@ final class CaptureView: NSView {
         self.snapshot = snapshot; self.coordinator = coordinator
         background = NSImage(cgImage: snapshot.image, size: snapshot.screen.frame.size)
         super.init(frame: CGRect(origin: .zero,size: snapshot.screen.frame.size))
+        actions.isHidden = true
+        addSubview(actions)
         addTrackingArea(NSTrackingArea(rect: .zero, options: [.activeAlways, .mouseEnteredAndExited, .mouseMoved, .inVisibleRect], owner: self))
     }
     required init?(coder: NSCoder) { nil }
@@ -191,8 +218,7 @@ final class CaptureView: NSView {
         } else if coordinator.windowMode {
             hint = tr("Click a window · Space: area · Esc: cancel", "Щёлкните по окну · Пробел: область · Esc: отменить")
         } else if selection != nil && drag == nil {
-            hint = tr("Drag inside to move or drag an edge to resize · Enter or double-click: capture · Esc: cancel",
-                      "Двигайте за середину, меняйте размер за край · Enter или двойной щелчок: снять · Esc: отменить")
+            hint = tr("⌘C: copy · ⌘S: save · Esc: cancel", "⌘C: копировать · ⌘S: сохранить · Esc: отменить")
         } else {
             hint = tr("Drag to select an area · Space: window · Esc: cancel", "Выделите область · Пробел: окно · Esc: отменить")
         }
@@ -207,10 +233,25 @@ final class CaptureView: NSView {
         (value as NSString).draw(at: point,withAttributes: attrs)
     }
     private var isAreaMode: Bool { !coordinator.fullDisplay && !coordinator.windowMode }
+    private var readySelection: CGRect? { isAreaMode && drag == nil ? selection : nil }
+
+    private func updateActions() {
+        guard let selection = readySelection else { actions.isHidden = true; return }
+        let visible = bounds.insetBy(dx: 14, dy: 14)
+        let top = max(visible.minY, snapshot.screen.safeAreaInsets.top + 8)
+        let size = actions.frame.size
+        let below = max(top, selection.maxY + 10)
+        let above = selection.minY - size.height - 10
+        let x = max(visible.minX, min(selection.maxX - size.width, visible.maxX - size.width))
+        let y = below + size.height <= visible.maxY ? below : max(top, above)
+        actions.setFrameOrigin(CGPoint(x: x, y: y))
+        actions.isHidden = false
+    }
 
     func clearSelection() {
         drag = nil
         selection = nil
+        updateActions()
         needsDisplay = true
     }
 
@@ -252,6 +293,7 @@ final class CaptureView: NSView {
             drag = (point, .select)
             NSCursor.crosshair.set()
         }
+        updateActions()
         needsDisplay = true
     }
 
@@ -268,6 +310,7 @@ final class CaptureView: NSView {
             self.selection = nil
         }
         updateCursor(at: point)
+        updateActions()
         needsDisplay = true
     }
 
@@ -290,9 +333,32 @@ final class CaptureView: NSView {
     private func updateCursor(at point: CGPoint) {
         guard drag == nil else { return }
         guard isAreaMode, let selection else { NSCursor.crosshair.set(); return }
-        if let handle = ResizeHandle(at: point, on: selection) { handle.cursor.set() }
+        if !actions.isHidden, actions.frame.contains(point) { NSCursor.arrow.set() }
+        else if let handle = ResizeHandle(at: point, on: selection) { handle.cursor.set() }
         else if selection.contains(point) { NSCursor.openHand.set() }
         else { NSCursor.crosshair.set() }
+    }
+
+    private func editSelection(with tool: Tool? = nil) {
+        if let selection = readySelection { coordinator.chosen(selection, snapshot: snapshot, tool: tool) }
+    }
+
+    private func export(_ action: CaptureExport) {
+        if let selection = readySelection { coordinator.export(action, rect: selection, snapshot: snapshot) }
+    }
+
+    @objc func copy(_ sender: Any?) { export(.copy) }
+    @objc func saveDocument(_ sender: Any?) { export(.save) }
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let modifiers = event.modifierFlags.intersection([.command, .shift, .option, .control])
+        guard readySelection != nil, modifiers == .command else { return super.performKeyEquivalent(with: event) }
+        switch event.charactersIgnoringModifiers?.lowercased() {
+        case "c": export(.copy)
+        case "s": export(.save)
+        default: return super.performKeyEquivalent(with: event)
+        }
+        return true
     }
 
     override func keyDown(with event: NSEvent) {
@@ -305,10 +371,70 @@ final class CaptureView: NSView {
             coordinator.clearSelections()
             if let window { updateHover(at: convert(window.mouseLocationOutsideOfEventStream, from: nil)) }
         case 36, 76:
-            if isAreaMode, drag == nil, let selection { coordinator.chosen(selection, snapshot: snapshot) }
+            editSelection()
         default:
             super.keyDown(with: event)
         }
+    }
+}
+
+private final class CaptureActions: NSVisualEffectView {
+    private let copy: () -> Void
+    private let save: () -> Void
+    private let edit: (Tool) -> Void
+
+    init(copy: @escaping () -> Void, save: @escaping () -> Void, edit: @escaping (Tool) -> Void) {
+        self.copy = copy
+        self.save = save
+        self.edit = edit
+        super.init(frame: .zero)
+        material = .popover
+        blendingMode = .withinWindow
+        state = .active
+        wantsLayer = true
+        layer?.cornerRadius = 10
+        layer?.masksToBounds = true
+        layer?.borderWidth = 0.5
+        layer?.borderColor = NSColor.separatorColor.cgColor
+
+        let row = NSStackView()
+        row.orientation = .horizontal
+        row.alignment = .centerY
+        row.spacing = 5
+        row.edgeInsets = NSEdgeInsets(top: 6, left: 8, bottom: 6, right: 8)
+        for tool in [Tool.pen, .arrow, .rectangle, .text] {
+            let button = makeButton(tool.title, symbol: tool.symbol, action: #selector(editPressed(_:)), showsTitle: false)
+            button.identifier = NSUserInterfaceItemIdentifier(tool.rawValue)
+            row.addArrangedSubview(button)
+        }
+        let saveButton = makeButton(tr("Save", "Сохранить"), symbol: "square.and.arrow.down", action: #selector(savePressed))
+        saveButton.toolTip = tr("Save selected area (⌘S)", "Сохранить выделенную область (⌘S)")
+        row.addArrangedSubview(saveButton)
+        let copyButton = makeButton(tr("Copy", "Копировать"), symbol: "doc.on.doc", action: #selector(copyPressed))
+        copyButton.toolTip = tr("Copy selected area (⌘C)", "Копировать выделенную область (⌘C)")
+        row.addArrangedSubview(copyButton)
+        row.frame.size = row.fittingSize
+        frame.size = row.frame.size
+        addSubview(row)
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    private func makeButton(_ title: String, symbol: String, action: Selector, showsTitle: Bool = true) -> NSButton {
+        let button = NSButton(title: title, target: self, action: action)
+        button.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)
+        button.imagePosition = showsTitle ? .imageLeading : .imageOnly
+        button.bezelStyle = .rounded
+        button.controlSize = .small
+        button.setAccessibilityLabel(title)
+        button.toolTip = title
+        return button
+    }
+
+    @objc private func copyPressed() { copy() }
+    @objc private func savePressed() { save() }
+    @objc private func editPressed(_ sender: NSButton) {
+        if let id = sender.identifier, let tool = Tool(rawValue: id.rawValue) { edit(tool) }
     }
 }
 

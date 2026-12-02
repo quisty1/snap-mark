@@ -26,17 +26,18 @@ actor PausedRecognition {
             let config = CaptureCoordinator.imageConfiguration(pointSize: CGSize(width: 1920,height: 1243),pixelScale: 2)
             try check(config.width == 3840 && config.height == 2486,"Capture configuration downsampled the Retina display")
         }
-        run("capture selection can be adjusted before confirming at the top edge") {
+        run("capture selection stays adjustable and exports directly from the top edge") {
             let screen = NSScreen.main!, coordinator = CaptureCoordinator()
             let snapshot = DisplaySnapshot(screen: screen, image: DemoImage.make())
             let panel = ScreenOverlayPanel(screen: screen)
             let view = CaptureView(snapshot: snapshot, coordinator: coordinator)
             panel.contentView = view
             coordinator.panels = [panel]
+            coordinator.refocus()
             defer { coordinator.close() }
 
             var captured: CGRect?
-            coordinator.onImage = { _, rect, _ in captured = rect }
+            coordinator.onImage = { _, rect, _, _ in captured = rect }
             @MainActor func mouse(_ type: NSEvent.EventType, _ x: CGFloat, _ y: CGFloat, clicks: Int = 1) -> NSEvent {
                 NSEvent.mouseEvent(with: type, location: view.convert(CGPoint(x: x, y: y), to: nil),
                     modifierFlags: [], timestamp: 0, windowNumber: panel.windowNumber, context: nil,
@@ -57,8 +58,59 @@ actor PausedRecognition {
             drag(from: CGPoint(x: 125, y: 70), to: CGPoint(x: 75, y: 80))
             let expected = CGRect(x: 75, y: 0, width: 325, height: 140)
             try check(view.selection == expected && captured == nil, "Resizing an edge or corner changed the wrong sides")
-            view.mouseDown(with: mouse(.leftMouseDown, 200, 60, clicks: 2))
-            try check(captured == expected && coordinator.panels.isEmpty, "Confirmation did not crop the adjusted area and close capture")
+
+            var exports: [CaptureExport] = []
+            var imageSize = CGSize.zero
+            coordinator.onExport = { image, action in
+                exports.append(action)
+                imageSize = CGSize(width: image.width, height: image.height)
+                return action == .copy
+            }
+            @MainActor func shortcut(_ character: String, keyCode: UInt16) {
+                let event = NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command], timestamp: 0,
+                    windowNumber: panel.windowNumber, context: nil, characters: character,
+                    charactersIgnoringModifiers: character, isARepeat: false, keyCode: keyCode)!
+                NSApp.sendEvent(event)
+            }
+            shortcut("s", keyCode: 1)
+            try check(exports == [.save] && view.selection == expected && panel.isVisible,
+                      "Cancelling save did not return to the same selection")
+            shortcut("c", keyCode: 8)
+            let pixels = Geometry.pixelRect(screenRect: CGRect(x: screen.frame.minX + expected.minX,
+                y: screen.frame.maxY - expected.maxY, width: expected.width, height: expected.height),
+                displayFrame: screen.frame, pixelSize: CGSize(width: snapshot.image.width, height: snapshot.image.height))
+            try check(exports == [.save, .copy] && captured == nil && imageSize == pixels.size && coordinator.panels.isEmpty,
+                      "Copy did not export the adjusted selection directly")
+        }
+        run("capture actions appear beside the selection and open the chosen tool") {
+            let delegate = AppDelegate(), coordinator = delegate.capture
+            let screen = NSScreen.main!, snapshot = DisplaySnapshot(screen: screen, image: DemoImage.make())
+            let panel = ScreenOverlayPanel(screen: screen)
+            let view = CaptureView(snapshot: snapshot, coordinator: coordinator)
+            panel.contentView = view
+            coordinator.panels = [panel]
+            coordinator.refocus()
+            defer { coordinator.close(); delegate.closeEditor() }
+            coordinator.onImage = { image, placement, snapshot, tool in
+                delegate.openEditor(image: image, placement: placement, screen: snapshot.screen, background: snapshot, tool: tool)
+            }
+            let top = CGPoint(x: 100, y: 100), bottom = CGPoint(x: 400, y: 300)
+            @MainActor func send(_ type: NSEvent.EventType, at point: CGPoint) {
+                let event = NSEvent.mouseEvent(with: type, location: view.convert(point, to: nil), modifierFlags: [],
+                    timestamp: 0, windowNumber: panel.windowNumber, context: nil, eventNumber: 1, clickCount: 1, pressure: 1)!
+                panel.sendEvent(event)
+            }
+            send(.leftMouseDown, at: top)
+            send(.leftMouseDragged, at: bottom)
+            send(.leftMouseUp, at: bottom)
+            guard let bar = view.subviews.first(where: { !$0.isHidden }),
+                  let row = bar.subviews.first as? NSStackView,
+                  let text = row.arrangedSubviews.compactMap({ $0 as? NSButton }).first(where: { $0.identifier?.rawValue == Tool.text.rawValue }) else {
+                throw NativeFailure(description: "The text tool was unavailable after selecting the area")
+            }
+            try check(view.bounds.contains(bar.frame) && bar.frame.minY > bottom.y, "The action bar covers or overflows the selection")
+            text.performClick(nil)
+            try check(delegate.editor?.model.tool == .text && coordinator.panels.isEmpty, "The selected tool did not open the editor directly")
         }
         run("the capture editor can take keyboard focus without activating another Space") {
             let screen = NSScreen.main!, image = DemoImage.make()

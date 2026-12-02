@@ -36,7 +36,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let result = hotKey.register(code: Settings.shared.keyCode,modifiers: Settings.shared.modifiers)
         if result != noErr { showMessage(tr("Shortcut unavailable", "Сочетание недоступно"),tr("Choose another shortcut in Settings. Capture is still available from the menu bar.", "Выбери другое сочетание в настройках. Захват доступен через строку меню.")) }
         capture.onError = { [weak self] error in self?.showError(error,title: tr("Could not capture the window", "Не удалось снять окно")) }
-        capture.onImage = { [weak self] image, placement, snapshot in self?.openEditor(image: image,placement: placement,screen: snapshot.screen,background: snapshot) }
+        capture.onImage = { [weak self] image, placement, snapshot, tool in
+            self?.openEditor(image: image, placement: placement, screen: snapshot.screen, background: snapshot, tool: tool)
+        }
+        capture.onExport = { [weak self] image, action in self?.exportCapture(image, action: action) ?? false }
         if ProcessInfo.processInfo.arguments.contains("--demo") { openDemo() }
         else { showWelcome() }
     }
@@ -117,8 +120,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             else if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture") { NSWorkspace.shared.open(url) }
         }
     }
-    func openEditor(image: CGImage, placement: CGRect, screen: NSScreen, background: DisplaySnapshot?) {
+    func openEditor(image: CGImage, placement: CGRect, screen: NSScreen, background: DisplaySnapshot?, tool: Tool? = nil) {
         let e = EditorController(image: image,placement: placement,screen: screen,background: background)
+        if let tool { e.model.tool = tool }
         e.onCopy = { [weak self] in self?.copyEditor() }
         e.onSave = { [weak self] in self?.saveEditor() }
         e.onPin = { [weak self] in self?.pinEditor() }
@@ -133,6 +137,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     func restoreFocus() {
         if let previousApp, previousApp.processIdentifier != ProcessInfo.processInfo.processIdentifier { previousApp.activate(options: []) }
+    }
+    private func exportCapture(_ image: CGImage, action: CaptureExport) -> Bool {
+        switch action {
+        case .copy:
+            do { try copyImage(image) }
+            catch {
+                showError(error, title: tr("Could not copy the image", "Не удалось скопировать снимок"))
+                return false
+            }
+        case .save:
+            guard save(image) else { return false }
+        }
+        record(image)
+        restoreFocus()
+        return true
     }
     func copyEditor() {
         guard let editor else { return }

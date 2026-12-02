@@ -1,0 +1,23 @@
+Sources/SnapMark/Editor.swift
+  s_d7b2404a90da00::t_9b3b05ad1d02ed 5,11,35,57,60-105,146-153,181
+Sources/SnapMark/AppDelegate.swift
+  s_d7b2404a90da00::t_9b3b05ad1d02ed 146
+Tests/NativeChecks/NativeChecks.swift
+  s_d7b2404a90da00::t_9b3b05ad1d02ed 86-106
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "dfd5b376c05d3f7de113aa853601c4fe52029541",
+  "prompts": {},
+  "sessions": {
+    "s_d7b2404a90da00": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a237e1-15b7-7771-ad05-7f671b067001",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Брагин Ярослав <bragin.yaroslav@zoloto585.ru>"
+    }
+  }
+}

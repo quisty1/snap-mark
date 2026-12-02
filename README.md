@@ -21,7 +21,7 @@ The script produces `SnapMark.app` and `SnapMark.zip` in `dist/`. The app is sig
 
 ### Capture and edit
 
-Press **⌃⇧2** or use the menu bar icon. Press **Space** to switch from region to window selection; use the menu for display capture. Add arrows, shapes, text, step numbers, blur, pixelation, or a solid mask, then press **⌘C** to copy or **⌘S** to save. PNG preserves transparency; JPEG uses a white background. **Esc** cancels, **⌘Z** undoes, and **⌘⇧Z** redoes.
+Press **⌃⇧2** or use the menu bar icon. Drag to select an area, then drag inside it to move it or drag an edge or corner to resize it. Press **Enter** or double-click inside the area to open the screenshot in the editor. Press **Space** to switch from region to window selection; use the menu for display capture. Add arrows, shapes, text, step numbers, blur, pixelation, or a solid mask, then press **⌘C** to copy or **⌘S** to save. PNG preserves transparency; JPEG uses a white background. **Esc** cancels, **⌘Z** undoes, and **⌘⇧Z** redoes.
 
 OCR processes the rendered, cropped image locally. Copying recognized text leaves the editor open; pinning finishes the edit. History saves only completed, flattened images, so earlier annotations cannot be removed in a reopened image. There are no accounts or cloud services. Regions stay within one display, and video or scrolling capture is outside the current scope.
 
@@ -46,7 +46,7 @@ cd snap-mark
 1. Распакуй `SnapMark.zip` и перенеси `SnapMark.app` в папку «Программы» или другое постоянное место.
 2. Открой приложение. SnapMark работает через значок рамки в строке меню, без иконки в Dock.
 3. Нажми «Сделать скриншот» или `⌃⇧2`. При первом захвате выдай приложению доступ в **Системные настройки → Конфиденциальность и безопасность → Запись экрана**. Название раздела может отличаться в разных версиях macOS. Если SnapMark отсутствует в списке, нажми «+» и выбери именно текущий `SnapMark.app`. Если система попросит, нажми «Завершить и открыть снова». Локальная подпись меняется при пересборке: для обновлённой сборки может потребоваться удалить старую запись SnapMark и добавить текущий файл заново.
-4. Выдели область. Пробел переключает на выбор окна. В меню также доступны окно и весь выбранный дисплей.
+4. Выдели область. Перетаскивай её за середину, чтобы переместить, или за край либо угол, чтобы изменить размер. Нажми Enter или дважды щёлкни внутри области, чтобы открыть снимок в редакторе. Пробел переключает на выбор окна. В меню также доступны окно и весь выбранный дисплей.
 5. Добавь пометки и нажми **Копировать** (`⌘C`) или **Сохранить** (`⌘S`). Редактор закроется после успешного завершения.
 
 «Попробовать редактор» на стартовом экране открывает учебное изображение без разрешения на захват экрана.

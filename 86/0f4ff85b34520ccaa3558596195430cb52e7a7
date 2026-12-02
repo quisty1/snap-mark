@@ -1,0 +1,19 @@
+README.md
+  s_d7b2404a90da00::t_7c85447d879721 24,49
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.6",
+  "base_commit_sha": "860f4ff85b34520ccaa3558596195430cb52e7a7",
+  "prompts": {},
+  "sessions": {
+    "s_d7b2404a90da00": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a237e1-15b7-7771-ad05-7f671b067001",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Брагин Ярослав <bragin.yaroslav@zoloto585.ru>"
+    }
+  }
+}

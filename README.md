@@ -12,8 +12,6 @@ Check the ZIP with `shasum -a 256 -c SHA256SUMS` from the folder containing both
 
 SnapMark captures a region, window or display on Apple Silicon Macs running macOS 14 or later. Annotate the result, extract text with on-device Vision OCR, save it, or pin it above other windows.
 
-![Capture editor with a sample Noto workspace](docs/preview.png)
-
 ### Build and open
 
 Install Swift 6.2 or later with the macOS Command Line Tools or Xcode, then run:

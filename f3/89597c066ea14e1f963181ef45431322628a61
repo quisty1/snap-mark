@@ -1,0 +1,14 @@
+README.md
+  h_d9219bab716b59 15-16
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.8",
+  "base_commit_sha": "f389597c066ea14e1f963181ef45431322628a61",
+  "prompts": {},
+  "humans": {
+    "h_d9219bab716b59": {
+      "author": "Брагин Ярослав <bragin.yaroslav@zoloto585.ru>"
+    }
+  }
+}

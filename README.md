@@ -1,5 +1,11 @@
 # SnapMark
 
+[Download ZIP](https://github.com/quisty1/snap-mark/releases/latest) · [Changelog](CHANGELOG.md)
+
+Apple Silicon, macOS 14+. Quit the app, unzip and move the app to Applications, replacing the previous copy. The build is ad hoc signed, not Apple notarized. macOS may block it. Build from source if necessary. Permission prompts can recur after an update.
+
+Check the ZIP with `shasum -a 256 -c SHA256SUMS` from the folder containing both release files.
+
 [English](#english) · [Русский](#русский)
 
 ## English

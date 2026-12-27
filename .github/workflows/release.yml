@@ -1,0 +1,62 @@
+name: Release
+on:
+  push:
+    branches: [main]
+    paths-ignore:
+      - '**/*.md'
+      - 'docs/**'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: macos-26
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Test and package
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="1.0.$((GITHUB_RUN_NUMBER - 1 + 1))"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          archive="release/snap-mark-v$version.zip"
+          swift run SnapMarkTests
+          bash scripts/build-app.sh export
+          app="export/SnapMark.app"
+          plist="$app/Contents/Info.plist"
+          plutil -replace CFBundleShortVersionString -string "$version" "$plist"
+          plutil -replace CFBundleVersion -string "$((GITHUB_RUN_NUMBER + 4))" "$plist"
+          codesign --force --sign - --timestamp=none "$app"
+          codesign --verify --deep --strict "$app"
+          mkdir release
+          ditto -c -k --keepParent "$app" "$archive"
+          unzip -tq "$archive"
+          (cd release && shasum -a 256 ./*.zip > SHA256SUMS)
+      - name: Publish verified ZIP
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" != "$GITHUB_SHA" ]]; then
+            echo "A newer commit is on main. Skipping stale release."
+            exit 0
+          fi
+          if gh release view "v$VERSION" >/dev/null 2>&1; then exit 0; fi
+          cat > "$RUNNER_TEMP/notes.md" <<'NOTES'
+          Capture a region, display or window, annotate it and extract text on device.
+
+          Apple Silicon, macOS 14+. Quit the app, unzip and move the app to Applications, replacing the previous copy. The build is ad hoc signed, not Apple notarized. macOS may block it. Build from source if necessary. Permission prompts can recur after an update.
+          NOTES
+          git log -1 --format='%nChanges: %s (%h)' >> "$RUNNER_TEMP/notes.md"
+          gh release create "v$VERSION" release/*.zip release/SHA256SUMS \
+            --target "$GITHUB_SHA" --title "SnapMark $VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md" --generate-notes
